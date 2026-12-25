@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meter readings</title>
+<meta name="claude:search" content="A phone app for monthly electricity meter readings. You add a photo and a number for each meter, then send them on WhatsApp.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef2f3;--card:#fff;--ink:#14232b;--mute:#566a74;--line:#c9d5da;--accent:#f2b705;--go:#11784a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101a20;--card:#19262e;--ink:#e8f0f2;--mute:#9fb3bc;--line:#31434d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101a20;--card:#19262e;--ink:#e8f0f2;--mute:#9fb3bc;--line:#31434d;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1{margin:0;font-size:1.6rem}p{color:var(--mute);margin:.3rem 0 1rem}
+section{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:10px;padding:.8rem;margin-bottom:.8rem}
+section.done{border-left-color:var(--go)}
+h2{font-size:1.1rem;margin:0 0 .5rem}
+input,button,.photo{font:inherit;color:inherit;width:100%;border:1px solid var(--line);border-radius:8px;padding:.65rem;background:var(--card)}
+.reading{font:700 1.6rem ui-monospace,monospace;letter-spacing:.1em;margin:.5rem 0;border:2px solid var(--ink)}
+.photo{display:block;text-align:center;cursor:pointer;background:var(--accent);color:#14232b;font-weight:600;border:0}
+.photo input{position:absolute;opacity:0;width:1px}
+img{max-width:100%;max-height:11rem;border-radius:8px;display:block;margin:0 auto .5rem}
+summary{color:var(--mute);margin-top:.5rem;cursor:pointer}details input{margin-top:.4rem}
+button{margin-top:.6rem;cursor:pointer;font-weight:600}
+#send{background:var(--go);color:#fff;border:0}
+#status{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Meter readings</h1>
+<p id="count"></p>
+<div id="list"></div>
+<label for="phone">WhatsApp number, with country code</label>
+<input id="phone" type="tel" placeholder="20 10 1234 5678">
+<button id="open">Send text to this number</button>
+<button id="send">Send with photos (choose the chat)</button>
+<button id="copy">Copy the message</button>
+<button id="save" hidden>Save photos to phone</button>
+<button id="reset">Start a new month</button>
+<p id="status" role="status"></p>
+</main>
+<script>
+const names=["Ground floor","First floor","Second floor","Third floor","Garage","Roof","Stairs"],KEY="meters-v1";
+let data=names.map(()=>({number:"",note:"",reading:"",photo:""})),armed=false,downloads=null;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s)data=data.map((d,i)=>Object.assign(d,s[i]))}catch(e){}
+const $=id=>document.getElementById(id),say=t=>$("status").textContent=t;
+function store(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){say("This phone could not save your entries. Send them before closing the page.")}}
+function mark(){document.querySelectorAll("section").forEach((s,i)=>s.classList.toggle("done",!!(data[i].reading&&data[i].photo)));
+$("count").textContent=data.filter(d=>d.reading&&d.photo).length+" of 7 meters ready"}
+function render(){$("list").textContent="";names.forEach((n,i)=>{const s=document.createElement("section");
+s.innerHTML=`<h2>${n}</h2><img hidden alt="${n} meter photo"><label class="photo">Take or choose photo<input type="file" accept="image/*"></label><input class="reading" inputmode="decimal" placeholder="Reading" aria-label="${n} reading"><details><summary>Fixed details</summary><input data-k="number" placeholder="Meter number" aria-label="Meter number"><input data-k="note" placeholder="Name or other details" aria-label="Other details"></details>`;
+const d=data[i],img=s.querySelector("img"),show=()=>{img.hidden=!d.photo;if(d.photo)img.src=d.photo};show();
+s.querySelectorAll("input:not([type=file])").forEach(el=>{const k=el.dataset.k||"reading";el.value=d[k];el.oninput=()=>{d[k]=el.value;store();mark()}});
+s.querySelector("[type=file]").onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+im.onload=()=>{const r=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*r;c.height=im.height*r;c.getContext("2d").drawImage(im,0,0,c.width,c.height);d.photo=c.toDataURL("image/jpeg",.7);URL.revokeObjectURL(u);show();store();mark()};
+im.onerror=()=>say("That photo could not be opened. Try taking it again.");im.src=u};
+$("list").append(s)});mark()}
+const message=()=>"Electricity readings "+new Date().toLocaleDateString("en-GB")+"\n"+data.map((d,i)=>[names[i],d.number&&"meter "+d.number,d.note].filter(Boolean).join(", ")+": "+(d.reading||"-")).join("\n");
+function file(i){const b=atob(data[i].photo.split(",")[1]),a=new Uint8Array(b.length);for(let j=0;j<b.length;j++)a[j]=b.charCodeAt(j);return new File([a],(i+1)+"-"+names[i].replace(/ /g,"-")+".jpg",{type:"image/jpeg"})}
+const photos=()=>data.map((d,i)=>d.photo?file(i):null).filter(Boolean);
+async function copy(){try{await navigator.clipboard.writeText(message());say("Message copied. Paste it in WhatsApp.")}catch(e){say(message())}}
+$("copy").onclick=copy;
+try{$("phone").value=localStorage.getItem("meters-phone")||""}catch(e){}
+$("phone").oninput=()=>{try{localStorage.setItem("meters-phone",$("phone").value)}catch(e){}};
+$("open").onclick=()=>{let n=$("phone").value.replace(/\D/g,"").replace(/^00/,"");if(/^01\d{9}$/.test(n))n="2"+n;if(n.length<8)return say("Enter the WhatsApp number first.");window.open("https://wa.me/"+n+"?text="+encodeURIComponent(message()),"_blank","noopener")};
+$("send").onclick=async()=>{const files=photos(),x={text:message()};if(files.length)x.files=files;
+try{if(!navigator.canShare||!navigator.canShare(x))throw 0;if(navigator.clipboard)navigator.clipboard.writeText(x.text).catch(()=>{});await navigator.share(x);say("Check in WhatsApp that the message and all photos arrived.")}
+catch(e){if(e&&e.name==="AbortError")return;await copy();say("Direct sending does not work here. Copy the message, paste it in WhatsApp, and attach the photos from your gallery or with Save photos.")}};
+$("save").onclick=async()=>{const f=photos();if(!f.length)return say("Add a photo first.");
+try{for(const p of f)await downloads.save({filename:p.name,data:p});say("Photos saved.")}catch(e){say("Not all photos were saved. Try again.")}};
+$("reset").onclick=()=>{if(!armed){armed=true;$("reset").textContent="Tap again to clear readings and photos";return}
+data.forEach(d=>d.reading=d.photo="");armed=false;$("reset").textContent="Start a new month";store();render();say("Ready for the new month.")};
+render();
+if(window.claude&&claude.use)claude.use("downloads").then(d=>{if(d){downloads=d;$("save").hidden=false}});
+</script>
+</body>
+</html>
