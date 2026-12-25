@@ -17,7 +17,8 @@ section{background:var(--card);border:1px solid var(--line);border-left:6px soli
 section.done{border-left-color:var(--go)}
 h2{font-size:1.1rem;margin:0 0 .5rem}
 input,button,.photo{font:inherit;color:inherit;width:100%;border:1px solid var(--line);border-radius:8px;padding:.65rem;background:var(--card)}
-.cap{white-space:pre-line;text-align:right;color:var(--ink)}
+.ok{color:var(--go);font-weight:700;font-size:1.1rem}
+.cap{user-select:all;white-space:pre-line;text-align:right;color:var(--ink)}
 .reading{font:700 1.6rem ui-monospace,monospace;letter-spacing:.1em;margin:.5rem 0;border:2px solid var(--ink)}
 .photo{display:block;text-align:center;cursor:pointer;background:var(--accent);color:#14232b;font-weight:600;border:0}
 .photo input{position:absolute;opacity:0;width:1px}
@@ -33,8 +34,9 @@ button{margin-top:.6rem;cursor:pointer;font-weight:600}
 <h1>Meter readings</h1>
 <p id="count"></p>
 <div id="list"></div>
-<label for="phone">WhatsApp number, with country code</label>
-<input id="phone" type="tel" placeholder="20 10 1234 5678">
+<label for="phone">My default WhatsApp number (Egypt +20)</label>
+<input id="phone" type="tel" placeholder="010 1234 5678">
+<button id="pick" hidden>Choose from my contacts</button>
 <button id="open">Send text to this number</button>
 <button id="copy">Copy the message</button>
 <button id="save" hidden>Save photos to phone</button>
@@ -50,15 +52,18 @@ try{const s=JSON.parse(localStorage.getItem(KEY));if(s)data=data.map((d,i)=>Obje
 const cap=i=>[ar[i],"رقم الحساب : "+(data[i].number||"-"),data[i].note,"القراءة : "+(data[i].reading||"-")].filter(Boolean);
 const $=id=>document.getElementById(id),say=t=>$("status").textContent=t;
 function store(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){say("This phone could not save your entries. Send them before closing the page.")}}
-function mark(){document.querySelectorAll(".cap").forEach((p,i)=>p.textContent=cap(i).join("\n"));document.querySelectorAll("section").forEach((s,i)=>s.classList.toggle("done",!!(data[i].reading&&data[i].photo)));
+function mark(){document.querySelectorAll("section").forEach((s,i)=>{s.querySelector(".ok").hidden=!data[i].sent;s.querySelector(".rm").hidden=!data[i].photo});document.querySelectorAll(".cap").forEach((p,i)=>p.textContent=cap(i).join("\n"));document.querySelectorAll("section").forEach((s,i)=>s.classList.toggle("done",!!(data[i].reading&&data[i].photo)));
 $("count").textContent=data.filter(d=>d.reading&&d.photo).length+" of 7 meters ready"}
 function render(){$("list").textContent="";names.forEach((n,i)=>{const s=document.createElement("section");
-s.innerHTML=`<h2>${n}</h2><img hidden alt="${n} meter photo"><label class="photo">Take or choose photo<input type="file" accept="image/*"></label><input class="reading" inputmode="decimal" placeholder="Reading" aria-label="${n} reading"><details><summary>Fixed details</summary><input data-k="number" placeholder="رقم الحساب" aria-label="Account number"><input data-k="note" placeholder="Name or other details" aria-label="Other details"></details><p class="cap" dir="rtl"></p><button class="one">Send this meter</button>`;
-s.querySelector(".one").onclick=()=>send(i,img);
+s.innerHTML=`<h2>${n}</h2><img hidden alt="${n} meter photo"><label class="photo">Take or choose photo<input type="file" accept="image/*"></label><input class="reading" inputmode="decimal" placeholder="Reading" aria-label="${n} reading"><details><summary>Fixed details</summary><input data-k="number" placeholder="رقم الحساب" aria-label="Account number"><input data-k="note" placeholder="Name or other details" aria-label="Other details"></details><p class="cap" dir="rtl"></p><button class="cp">Copy text</button><button class="rm">Remove photo</button><button class="one">Send photo and text</button><p class="ok" hidden>✓ Shared. Check it in WhatsApp.</p>`;
+const q=c=>s.querySelector(c);
+q(".one").onclick=()=>send(i,img);
+q(".cp").onclick=async()=>{try{await navigator.clipboard.writeText(cap(i).join("\n"));say("Text copied.")}catch(e){say("Press and hold the text to copy it.")}};
+q(".rm").onclick=()=>{data[i].photo="";data[i].sent=false;q("[type=file]").value="";img.removeAttribute("src");img.hidden=true;store();mark()};
 const d=data[i],img=s.querySelector("img"),show=()=>{img.hidden=!d.photo;if(d.photo)img.src=d.photo};show();
-s.querySelectorAll("input:not([type=file])").forEach(el=>{const k=el.dataset.k||"reading";el.value=d[k];el.oninput=()=>{d[k]=el.value;store();mark()}});
+s.querySelectorAll("input:not([type=file])").forEach(el=>{const k=el.dataset.k||"reading";el.value=d[k];el.oninput=()=>{d[k]=el.value;d.sent=false;store();mark()}});
 s.querySelector("[type=file]").onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();
-im.onload=()=>{const r=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*r;c.height=im.height*r;c.getContext("2d").drawImage(im,0,0,c.width,c.height);d.photo=c.toDataURL("image/jpeg",.7);URL.revokeObjectURL(u);show();store();mark()};
+im.onload=()=>{const r=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*r;c.height=im.height*r;c.getContext("2d").drawImage(im,0,0,c.width,c.height);d.photo=c.toDataURL("image/jpeg",.7);d.sent=false;URL.revokeObjectURL(u);show();store();mark()};
 im.onerror=()=>say("That photo could not be opened. Try taking it again.");im.src=u};
 $("list").append(s)});mark()}
 const message=()=>names.map((n,i)=>cap(i).join("\n")).join("\n\n");
@@ -68,21 +73,20 @@ async function copy(){try{await navigator.clipboard.writeText(message());say("Me
 $("copy").onclick=copy;
 try{$("phone").value=localStorage.getItem("meters-phone")||""}catch(e){}
 $("phone").oninput=()=>{try{localStorage.setItem("meters-phone",$("phone").value)}catch(e){}};
-$("open").onclick=()=>{let n=$("phone").value.replace(/\D/g,"").replace(/^00/,"");if(/^01\d{9}$/.test(n))n="2"+n;if(n.length<8)return say("Enter the WhatsApp number first.");window.open("https://wa.me/"+n+"?text="+encodeURIComponent(message()),"_blank","noopener")};
+function toWhatsApp(t){const n=$("phone").value.replace(/\D/g,"").replace(/^00/,"").replace(/^20/,"").replace(/^0/,"");if(n.length!==10){say("Enter your WhatsApp number at the bottom first, like 010 1234 5678.");return false}window.open("https://wa.me/20"+n+"?text="+encodeURIComponent(t),"_blank","noopener");return true}
+$("open").onclick=()=>toWhatsApp(message());
 $("save").onclick=async()=>{const f=photos();if(!f.length)return say("Add a photo first.");
 try{for(const p of f)await downloads.save({filename:p.name,data:p});say("Photos saved.")}catch(e){say("Not all photos were saved. Try again.")}};
 $("reset").onclick=()=>{if(!armed){armed=true;$("reset").textContent="Tap again to clear readings and photos";return}
-data.forEach(d=>d.reading=d.photo="");armed=false;$("reset").textContent="Start a new month";store();render();say("Ready for the new month.")};
+data.forEach(d=>{d.reading=d.photo="";d.sent=false});armed=false;$("reset").textContent="Start a new month";store();render();say("Ready for the new month.")};
 async function send(i,img){const d=data[i];if(!d.photo||!d.reading)return say("Add the photo and the reading first.");
-if(!img.complete||!img.naturalWidth)return say("The photo is still loading. Tap again.");
-const lines=cap(i),w=img.naturalWidth,h=img.naturalHeight,z=Math.max(22,Math.round(w/22)),c=document.createElement("canvas");
-c.width=w;c.height=h+Math.round(z*1.6*lines.length+z);const g=c.getContext("2d");
-g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0);
-g.fillStyle="#000";g.font="bold "+z+"px sans-serif";g.textAlign="right";g.direction="rtl";
-lines.forEach((t,j)=>g.fillText(t,w-z,h+z*1.6*(j+1)));
-const b=atob(c.toDataURL("image/jpeg",.85).split(",")[1]),f=new File([Uint8Array.from(b,x=>x.charCodeAt(0))],"meter-"+(i+1)+".jpg",{type:"image/jpeg"});
-try{if(!navigator.canShare||!navigator.canShare({files:[f]}))throw 0;await navigator.share({files:[f]});say(ar[i]+": check it arrived in WhatsApp.")}
+const x={files:[file(i)],text:cap(i).join("\n")};
+try{if(!navigator.canShare||!navigator.canShare(x))throw 0;if(navigator.clipboard)navigator.clipboard.writeText(x.text).catch(()=>{});await navigator.share(x);d.sent=true;store();mark();say("If the text is missing under the photo, paste it: it was copied.")}
 catch(e){if(e&&e.name==="AbortError")return;say("This browser cannot send the photo directly. Open the app from your GitHub link in Chrome or Safari.")}}
+if(navigator.contacts&&navigator.contacts.select){$("pick").hidden=false;
+$("pick").onclick=async()=>{try{const [c]=await navigator.contacts.select(["name","tel"],{multiple:false});if(!c)return;
+if(!c.tel||!c.tel.length)return say("That contact has no number.");
+$("phone").value=c.tel[0];$("phone").oninput();say("Number saved: "+c.tel[0])}catch(e){say("Contacts could not be opened. Type the number instead.")}}}
 render();
 if(window.claude&&claude.use)claude.use("downloads").then(d=>{if(d){downloads=d;$("save").hidden=false}});
 </script>
